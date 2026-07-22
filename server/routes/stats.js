@@ -65,32 +65,33 @@ function metaScore(hero, previousHero) {
       + ((pickrate - Number(previousHero.pickrate || 0)) * 0.3)
     : 0;
 
-  const winImpact = (winrate - 50) * 3.2;
-  const pickImpact = Math.sqrt(Math.max(pickrate, 0)) * 1.6;
-  const banImpact = Math.sqrt(Math.min(Math.max(banrate, 0), 35)) * 0.9;
-  const trendImpact = Math.max(previousTrend, 0) * 1.8;
-  const stabilityPenalty = Math.max(5 - pickrate, 0) * 0.8;
-  const lowWinPenalty = Math.max(49 - winrate, 0) * 2.0;
-  const overBanPenalty = Math.max(banrate - 35, 0) * 0.25;
-  const centeredScore = 50
+  const pickConfidence = clamp((pickrate - 1) / 7, 0.18, 1);
+  const winImpact = (winrate - 50) * 9 * pickConfidence;
+  const pickImpact = Math.log1p(Math.max(pickrate, 0)) * 6.5;
+  const banImpact = Math.sqrt(Math.min(Math.max(banrate, 0), 35)) * 2.1;
+  const trendImpact = clamp(previousTrend, 0, 3) * 5 * pickConfidence;
+  const lowPickPenalty = Math.max(5 - pickrate, 0) * 5.2;
+  const lowWinPenalty = Math.max(49.5 - winrate, 0) * 5.5;
+  const overBanPenalty = Math.max(banrate - 45, 0) * 0.35;
+  const score = 150
     + winImpact
     + pickImpact
     + banImpact
     + trendImpact
-    - stabilityPenalty
+    - lowPickPenalty
     - lowWinPenalty
     - overBanPenalty;
-  const score = 150 + ((centeredScore - 50) * 3.5);
 
   return {
     score: Number(clamp(score, 0, 300).toFixed(2)),
     trend: Number(previousTrend.toFixed(2)),
     components: {
+      confidence: Number(pickConfidence.toFixed(2)),
       win: Number(winImpact.toFixed(2)),
       pick: Number(pickImpact.toFixed(2)),
       ban: Number(banImpact.toFixed(2)),
       trend: Number(trendImpact.toFixed(2)),
-      stabilityPenalty: Number(stabilityPenalty.toFixed(2)),
+      lowPickPenalty: Number(lowPickPenalty.toFixed(2)),
       lowWinPenalty: Number(lowWinPenalty.toFixed(2)),
       overBanPenalty: Number(overBanPenalty.toFixed(2)),
     },

@@ -152,7 +152,6 @@ function Header({ path, navigate }) {
           </button>
         ))}
       </nav>
-      <div className="live-badge"><span /> LIVE DATA</div>
     </header>
   );
 }
@@ -514,7 +513,6 @@ function MetaHeroPicker({ heroes, selectedHeroIds, onToggle, onReset }) {
 }
 
 function MetaIndexGraph({ rows, selectedHeroIds }) {
-  const baselineScore = 150;
   const selectedRows = rows.filter((row) => selectedHeroIds.includes(row.hero_id));
   const dates = Array.from(new Set(rows.map((row) => row.date))).sort();
   const heroes = selectedHeroIds.map((heroId, index) => {
@@ -525,20 +523,30 @@ function MetaIndexGraph({ rows, selectedHeroIds }) {
     return { heroId, hero, points, color: ['#ff7849', '#38d6da', '#8fc8ff', '#d79aff', '#73e3a1', '#f0bf56'][index % 6] };
   }).filter((item) => item.hero);
 
+  if (!heroes.length) {
+    return <div className="meta-graph empty-chart">초상화를 눌러 메타지수 그래프를 표시하세요.</div>;
+  }
+
   const allScores = heroes.flatMap(({ points }) => points.map((point) => Number(point.metaIndex.score || 0)));
-  const scoreFloor = Math.min(...allScores, baselineScore);
-  const scoreCeil = Math.max(...allScores, baselineScore);
-  const scorePadding = Math.max(18, (scoreCeil - scoreFloor) * 0.18);
+  const scoreFloor = Math.min(...allScores);
+  const scoreCeil = Math.max(...allScores);
+  const scoreRange = Math.max(scoreCeil - scoreFloor, 1);
+  const scorePadding = Math.max(6, Math.min(18, scoreRange * 0.22));
   const minScore = Math.max(0, Math.floor(scoreFloor - scorePadding));
   const maxScore = Math.min(300, Math.ceil(scoreCeil + scorePadding));
+  const scaleScores = [maxScore, (minScore + maxScore) / 2, minScore];
+  const latestLabelByHero = new Map(heroes
+    .map(({ heroId, hero, points }) => [heroId, {
+      name: hero.name,
+      score: Number(points.at(-1)?.metaIndex.score || 0),
+    }]));
   const width = 960;
   const height = 360;
-  const padding = { top: 34, right: 44, bottom: 26, left: 44 };
+  const padding = { top: 34, right: 178, bottom: 26, left: 48 };
   const plotWidth = width - padding.left - padding.right;
   const plotHeight = height - padding.top - padding.bottom;
   const xFor = (date) => padding.left + (dates.length <= 1 ? plotWidth / 2 : (dates.indexOf(date) / (dates.length - 1)) * plotWidth);
   const yFor = (score) => padding.top + ((maxScore - Number(score || 0)) / (maxScore - minScore)) * plotHeight;
-  const baselineY = yFor(baselineScore);
   const avatarSize = 24;
   const avatarGap = 30;
   const endpointAvatars = heroes
@@ -576,20 +584,19 @@ function MetaIndexGraph({ rows, selectedHeroIds }) {
   }
   const avatarByHero = new Map(endpointAvatars.map((avatar) => [avatar.heroId, avatar]));
 
-  if (!heroes.length) {
-    return <div className="meta-graph empty-chart">초상화를 눌러 메타지수 그래프를 표시하세요.</div>;
-  }
-
   return (
     <section className="meta-graph" aria-label="메타지수 선 그래프">
       <svg viewBox={`0 0 ${width} ${height}`} role="img">
-        {[minScore, baselineScore, maxScore].map((score) => (
-          <line className={score === baselineScore ? 'meta-baseline' : 'grid-line'} x1={padding.left} x2={width - padding.right} y1={yFor(score)} y2={yFor(score)} key={score} />
+        {scaleScores.map((score) => (
+          <g key={score}>
+            <line className="grid-line" x1={padding.left} x2={width - padding.right} y1={yFor(score)} y2={yFor(score)} />
+            <text className="meta-scale-label" x={padding.left - 10} y={yFor(score) + 4}>{Math.round(score)}</text>
+          </g>
         ))}
-        <text className="baseline-label" x={width - padding.right - 96} y={baselineY - 8}>150점 기준선</text>
         {heroes.map(({ heroId, points, color }) => {
           const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${xFor(point.date)} ${yFor(point.metaIndex.score)}`).join(' ');
           const avatar = avatarByHero.get(heroId);
+          const latestLabel = latestLabelByHero.get(heroId);
           return (
             <g key={heroId}>
               <path className="meta-line" d={path} style={{ '--line-color': color }} />
@@ -604,6 +611,11 @@ function MetaIndexGraph({ rows, selectedHeroIds }) {
                   <clipPath id={`meta-avatar-${heroId}`}><circle cx="12" cy="12" r="11" /></clipPath>
                   <image href={avatar.latestPoint.portrait} x="1" y="1" width="22" height="22" clipPath={`url(#meta-avatar-${heroId})`} />
                 </g>
+                {latestLabel && (
+                  <text className="meta-end-label" x={avatar.x + 34} y={avatar.y + 16} style={{ '--line-color': color }}>
+                    {latestLabel.name} {latestLabel.score.toFixed(1)}
+                  </text>
+                )}
                 </>
               )}
             </g>
@@ -677,7 +689,7 @@ function MetaIndexPage({ filters, selection, updateSelection }) {
             <p className="eyebrow">META INDEX</p>
             <h1>메타지수</h1>
           </div>
-          <span>{meta?.latestDate || '-'} · 모든 맵 · 150점 기준선</span>
+          <span>{meta?.latestDate || '-'} · 모든 맵 · 선택 영웅 격차 기준</span>
         </div>
         {loading && <div className="loading">메타지수를 계산하고 있습니다.</div>}
         {!loading && error && <div className="empty-state">{error}</div>}
